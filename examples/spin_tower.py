@@ -4,9 +4,10 @@ def get(p):
     try: return json.loads(urllib.request.urlopen(B + p, timeout=10).read())
     except urllib.error.HTTPError as e: return json.loads(e.read())
 x, z, turn = float(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3])
+shape = int(sys.argv[4]) if len(sys.argv) > 4 else 0
 r = 0.8
 get(f"/tool?type=TowerRound&x={x}&z={z}")
-get("/toolbox?label=radio&value=0"); get("/toolbox?label=transform_scale&value=1")
+print(get(f"/toolbox?label=radio&value={shape}").get("error", "shape set")); get("/toolbox?label=transform_scale&value=1")
 steps = max(2, int(abs(turn) / 10))
 pts = [(x, z)] + [(x + r * math.cos(math.radians(turn * k / steps)), z + r * math.sin(math.radians(turn * k / steps))) for k in range(steps + 1)]
 get("/record?action=start")

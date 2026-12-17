@@ -87,7 +87,7 @@ These techniques were recorded from a human player and copied:
 tools/restart_game.sh            # restart the game and open the first save (needs one save)
 examples/build_castle.sh         # moat and mound, 4 towers, walls, crenellations, upper towers, save
 python3 examples/siege.py        # waves until the flags fall
-python3 examples/spin_tower.py -1.5 3 90   # a tower turned by sweeping a quarter circle
+python3 examples/spin_tower.py -1.5 3 90 1 # a stairs tower (shape 1) turned by sweeping a quarter circle
 ```
 
 ## HTTP API
