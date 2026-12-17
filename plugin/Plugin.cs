@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.0")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.1")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -425,10 +425,6 @@ static class ToolSpy
     [HarmonyLib.HarmonyPrefix]
     static void OnAction(Shovel __instance, PlayerControls.Context context) => Log("OnAction", __instance, context);
 
-    [HarmonyLib.HarmonyPatch(typeof(Shovel), nameof(Shovel.OnSecondaryAction))]
-    [HarmonyLib.HarmonyPrefix]
-    static void OnSecondaryAction(Shovel __instance, PlayerControls.Context context) => Log("OnSecondaryAction", __instance, context);
-
     static string lastActive = "";
 
     [HarmonyLib.HarmonyPatch(typeof(Shovel), nameof(Shovel.OnActive))]
@@ -463,8 +459,9 @@ static class AnyToolSpy
     {
         foreach (var t in new[] { typeof(Mold), typeof(Wall), typeof(Rake) })
         {
-            foreach (var name in new[] { "OnAction", "OnSecondaryAction" })
-                harmony.Patch(HarmonyLib.AccessTools.Method(t, name), prefix: new HarmonyLib.HarmonyMethod(typeof(AnyToolSpy), nameof(Action)));
+            // OnSecondaryAction is deliberately not hooked: with a hook there, a right-click drag on a held tool
+            // crashed the game with no report.
+            harmony.Patch(HarmonyLib.AccessTools.Method(t, "OnAction"), prefix: new HarmonyLib.HarmonyMethod(typeof(AnyToolSpy), nameof(Action)));
             harmony.Patch(HarmonyLib.AccessTools.Method(t, "OnActive"), prefix: new HarmonyLib.HarmonyMethod(typeof(AnyToolSpy), nameof(Active)));
         }
     }
