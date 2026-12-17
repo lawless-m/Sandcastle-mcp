@@ -25,11 +25,14 @@ The bridge drives the game's own player controls and builds nothing a player cou
 - **Strokes:** press, hold, glide, release, frame by frame, at screen positions that must be on screen.
 - **Options:** set through the tool's own options panel (its sliders, shape buttons, tick and cross).
 - **Waves:** the wave button is pressed and held.
+- **Line of sight:** a tool acts where the pointer's line from the camera first meets the scene, just as for a player. Before placing a tower, the hand hovers and checks that the sand under the pointer is the spot; if a tower or bank hides it, nothing is pressed and the call returns an error. Build the far side first.
+- **Tidy hands:** after a stroke the hand rests where it stopped, rather than letting the tool jump to wherever the real mouse lies. Tools are carried to one side (`hover`) and put down with the panel's drop button.
 
 Two exceptions:
 
 - `paint` (direct terrain painting) and the game's console (`stamp` and others) are god-mode. They're useful for experiments, but they aren't playing.
 - While the bridge drives, it tells the game that its window has focus and that the pointer isn't over the UI. Your keyboard focus may be in another window, and your real mouse may be resting on a button.
+- `camera` cuts the camera straight to a shot, as the game does when it loads a beach. It's direction, not building.
 
 ## Compatibility
 
@@ -72,6 +75,9 @@ Two exceptions:
 | `sandcastle_toolbox` | The held tool's options panel: list it, set a slider, pick a shape, press `confirm` or `cancel`. |
 | `sandcastle_tower` | Place the held tower turned to an exact bucket angle, watching the bucket while sweeping round. |
 | `sandcastle_wave` | Hold the wave button for `hold` seconds. Longer holds add more water. |
+| `sandcastle_hover` | Move the pointer without pressing, carrying the held tool; then press `drop_tool_hint` to put it down there. |
+| `sandcastle_camera` | Report the shot, or cut to one: the point looked at, `heading` (0 along the shore, 90 out to sea), `tilt` below the horizon, `zoom` 0 far to 1 close. |
+| `sandcastle_project` | Where a beach point is on screen, and how far from the camera. |
 | `sandcastle_save` | Save the beach as `<name>.save`, next to the player's saves. |
 | `sandcastle_console` | The game's console (god-mode). |
 | `sandcastle_paint` | Paint terrain directly (god-mode). |
@@ -83,7 +89,7 @@ Beach coordinates are world `x, z`: the origin is the middle of the beach, `x` r
 These techniques were recorded from a human player and copied:
 
 - **Shovel:** a short press, a quick flick to where the sand should go, a short rest while the blade catches up, then release. The press itself scoops. For example: `hold 0.05, speed 8, endhold 0.3`.
-- **Round tower:** pick a shape on the panel (`radio`: −1 random, 0–4), set `transform_scale` (0.75–1.5) and `vegetation`. Then press and hold still for about 1.3 s, long enough for the bucket to tip over. Towers stack. The tower rotates like a spoke: while the button is held, the bucket turns by the angle the pointer sweeps round the placing point. Press on the spot, step out to a rim, then travel round the circle (`examples/spin_tower.py x z degrees`). The bucket keeps whatever angle it drifted to while being carried, so a still placement lands at an arbitrary angle. `sandcastle_tower` (`/tower?x=&z=&angle=`) aims exactly: it creeps round the circle while watching the bucket's angle and releases on target. On shape 1 (spiral stairs), the foot of the stairs at bucket angle 0 is about 30° clockwise from facing the camera.
+- **Round tower:** pick a shape on the panel (`radio`: −1 random, 0–4), set `transform_scale` (0.75–1.5) and `vegetation`. Then press and hold still for about 1.3 s, long enough for the bucket to tip over. Towers stack. The tower rotates like a spoke: while the button is held, the bucket turns by the angle the pointer sweeps round the placing point. Press on the spot, step out to a rim, then travel round the circle (`examples/spin_tower.py x z degrees`). The bucket keeps whatever angle it drifted to while being carried, so a still placement lands at an arbitrary angle. `sandcastle_tower` (`/tower?x=&z=&angle=`) aims exactly: it checks the spot is in view, presses, waits for the bucket to glide onto the spot, then creeps round the circle while watching the bucket's angle and releases on target. A tipped bucket can't be taken back. On shape 1 (spiral stairs), the foot of the stairs at bucket angle 0 is about 30° clockwise from facing the camera.
 - **Wall / crenellation:** trace the line while holding, release, set `transform_width` and `transform_height` (0.1–1; crenellations also have `transform_length`, the spacing), then press `confirm`.
 - **Rake:** hold and drag. Strokes along the shore cut deep grooves; strokes towards or away from the sea barely mark the sand.
 - **Waves:** a 1 s hold makes a small wave; a 3 s hold floods the beach.
@@ -91,11 +97,22 @@ These techniques were recorded from a human player and copied:
 
 ## Examples
 
-`examples/castle_show.py` is the whole show, played through the MCP server as Claude would: a small MCP client that starts `mcp/sandcastle_mcp.py` and calls its tools. It digs a moat and mound, builds towers, walls and crenellations, crowns the corners with stairs towers turned a quarter apart, saves, floods the beach three times, then drops the tool and writes "Claude" in the sand with a finger. Screenshots of each stage go to `examples/out/`. Start it on a beach:
+`examples/castle_show.py` is the whole show, played through the MCP server as Claude would: a small MCP client that starts `mcp/sandcastle_mcp.py` and calls its tools. It opens on an establishing shot, then, building in an overhead shot and cutting to low shots to admire each stage:
+
+1. digs a moat far side first, throwing the sand outwards into a berm so the castle stands on flat ground;
+2. builds four round towers, furthest from the camera first, then walls and crenellations between them;
+3. crowns the corners with stairs towers turned a quarter apart, and saves;
+4. puts the tools down and writes "Claude" in the sand with a finger;
+5. floods it five times, then sends the biggest wave the button allows.
+
+The low shots all look from the same end of the beach, with the sea on the right, so the film never crosses the line. Screenshots of each stage go to `examples/out/`. Start it on a beach:
 
 ```
 python3 examples/castle_show.py
+tools/record_show.sh             # the same, filmed: the game window and only the game's sound, to examples/out/castle_show.mp4
 ```
+
+`tools/record_show.sh` needs `ffmpeg`, `xdotool` and PipeWire or PulseAudio. While it films, it routes the game's sound through a private sink that loops back to your speakers, so other programs' sounds stay out of the film; afterwards everything goes back as it was.
 
 The other scripts call the bridge's HTTP API directly:
 
@@ -112,7 +129,8 @@ Every endpoint is a GET and returns JSON:
 
 - **Game:** `/state`, `/saves`, `/load?i=`, `/play`, `/save?name=`.
 - **Reading the beach:** `/heightmap?n=`, `/items`, `/project?x=&z=`, `/controls`.
-- **Playing:** `/tool?type=&x=&z=`, `/tower?x=&z=&angle=`, `/stroke?pts=x,z;x,z&hold=&speed=&hover=&endhold=`, `/toolbox?label=&value=`, `/wave?hold=`.
+- **Playing:** `/tool?type=&x=&z=`, `/tower?x=&z=&angle=`, `/stroke?pts=x,z;x,z&hold=&speed=&hover=&endhold=`, `/hover?x=&z=`, `/toolbox?label=&value=`, `/wave?hold=`.
+- **Camera:** `/camera` reports the rig's pivot, rotation and zoom; `/camera?x=&y=&z=&rx=&ry=&zoom=` cuts to a shot (`rx` is the orbit's pitch, 0 looking straight down; `ry` the heading).
 - **Recording and god-mode:** `/record?action=start|stop` (logs the player's tool use frame by frame), `/paint`, `/console?cmd=`.
 
 `/new` is incomplete: it stalls at the menu.
@@ -122,4 +140,6 @@ Every endpoint is a GET and returns JSON:
 - **Stroke and panel internals:** a held tool gets `OnAction(Started)` on press, `OnActive` every frame while `PlayerControls.actionPhase` is `Performing`, and `OnAction(Cancelled, duration)` on release. A real click also puts the tool in `PlayerControls.actionnable`. If that's empty, `PlayerControls.Update` also paints with the bare hand along the pointer's path.
 - **Focus:** `Game.HasFocus()` (window focus) gates `OnActive`.
 - **Over UI:** `Game.OverUi()` makes the game ignore the beach while the pointer is over the UI.
+- **Camera:** `Game.cameraRig` (`CameraRig`) has a pivot, an `orbit` transform (pitch, heading) and a zoom from 0 (far) to 1 (close). The player moves it with `Pan`, `Orbit` and `Zoom`; loading a beach calls `Set(position, rotation, zoom)`. The game keeps the tilt at 85° or less.
+- **Line of sight:** `PlayerControls.cursorPosition` is where the pointer meets the scene, which is where a tower bucket goes. For the shovel it's offset from the pointer, so it can't be used to check a scoop.
 - **Decompiling:** Cpp2IL's `--output-as isil` was enough to read method logic.
