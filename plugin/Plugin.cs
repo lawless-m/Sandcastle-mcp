@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.3")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.0")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -161,6 +161,7 @@ static class Api
             "/wave" => Wave(q),
             "/tool" => SelectTool(q),
             "/toolbox" => ToolboxWatch.Use(q),
+            "/tower" => PlaceTower(q),
             "/stroke" => Stroke(q),
             _ => throw new ArgumentException($"unknown path {parts[0]}; try /state, /heightmap?n=32, /paint?op=Add&x=0&z=0&sx=1&sy=0.2&sz=1")
         };
@@ -237,6 +238,17 @@ static class Api
         Game.Instance.beach.water.EndCustomWave();
     }
 
+    // Places the held tower turned so its bucket reads `angle` degrees, watching the bucket as a player would.
+    static string PlaceTower(Query q)
+    {
+        var x = q.Float("x", 0); var z = q.Float("z", 0);
+        var sp = Camera.main.WorldToScreenPoint(Game.Instance.beach.SnapOnSurface(new Vector3(x, 0, z)));
+        if (sp.z <= 0 || sp.x < 0 || sp.y < 0 || sp.x > Screen.width || sp.y > Screen.height)
+            throw new ArgumentException($"point {x},{z} is off screen; move the camera first");
+        var secs = Hands.QueueAimed(new Vector2(x, z), q.Float("angle", 0), q.Float("radius", 0.8f), q.Float("hover", 0.4f));
+        return Json.Obj(("maxSeconds", Json.Num(secs)));
+    }
+
     // Takes a tool the way the toolbar does: reuse the tool of that type if it exists (there is one per type),
     // otherwise create it on the sand at (x, z); then Item.SetActive(), which wakes the tool and puts it in hand.
     static string SelectTool(Query q)
@@ -296,7 +308,8 @@ static class Api
                         ("activeItem", Json.Str(item != null ? item.GetIl2CppType().Name : "")),
                         ("draggable", Json.Str(pc.draggable != null ? pc.draggable.GetIl2CppType().Name : "")),
                         ("dragDistance", Json.Num(pc.dragDistance)),
-                        ("screen", $"[{Screen.width},{Screen.height}]"));
+                        ("screen", $"[{Screen.width},{Screen.height}]"),
+                        ("driving", Hands.Driving ? "true" : "false"), ("aimError", Json.Num(Hands.LastAimError)));
     }
 
     // Every item on the beach: tools, moulds, toys and findables, with where they lie.
@@ -597,7 +610,13 @@ static class FocusWhileDriving
 [HarmonyLib.HarmonyPatch]
 static class Hands
 {
-    class Step { public Vector2 Xz; public bool Down; public bool Secondary; public float Seconds; }
+    class Step
+    {
+        public Vector2 Xz; public bool Down; public bool Secondary; public float Seconds;
+        public bool FollowPrev;          // start where the previous step ended (after an aim step)
+        public float MinDown;            // keep the button down at least this long since the press
+        public bool Aim; public Vector2 Centre; public float Radius, Target;   // creep round Centre until the bucket reads Target
+    }
 
     static readonly System.Collections.Generic.Queue<Step> Steps = new();
     static Step current;
@@ -655,11 +674,19 @@ static class Hands
                 current = null;
                 return;
             }
-            stepFrom = current != null ? current.Xz : (Vector2?)null;
+            var prev = current;
+            stepFrom = prev != null ? prev.Xz : (Vector2?)null;
             current = Steps.Dequeue();
+            if (current.FollowPrev && prev != null) current.Xz = prev.Xz;
+            if (current.MinDown > 0) current.Seconds = Math.Max(current.Seconds, current.MinDown - (Time.unscaledTime - pressTime));
             stepLeft = current.Seconds;
+            if (current.Aim && prev != null) { var o = prev.Xz - current.Centre; aimPhi = Mathf.Atan2(o.y, o.x) * (180f / (float)Math.PI); aimSettled = 0; current.Xz = prev.Xz; }
         }
-        if (decrementFrame != Time.frameCount) { stepLeft -= Time.unscaledDeltaTime; decrementFrame = Time.frameCount; }
+        if (decrementFrame != Time.frameCount)
+        {
+            stepLeft -= Time.unscaledDeltaTime; decrementFrame = Time.frameCount;
+            if (current.Aim) AimStep(pc);
+        }
 
         pc.startedOverUi = false;   // the real mouse may rest on a UI button (see OverUiWhileDriving)
 
@@ -724,6 +751,39 @@ static class Hands
         // button is down and that slot (and draggable) is empty, PlayerControls.Update paints with the bare hand along
         // the pointer's path, so leaving it empty made every carry drag a finger through the sand as well.
         pc.actionnable = current.Down && pc.ActiveItem != null ? pc.ActiveItem.GetComponentInChildren<Actionnable>() : null;
+    }
+
+    // Like a player watching the bucket: creep round the circle a little each frame towards the target angle.
+    // Sweeping the pointer counter-clockwise (in x,z) lowers the bucket's angle.
+    static float aimPhi;
+    static int aimSettled;
+
+    static void AimStep(PlayerControls pc)
+    {
+        var mold = pc.ActiveItem != null ? pc.ActiveItem.TryCast<Mold>() : null;
+        if (mold == null || mold.mold == null) { stepLeft = 0; return; }
+        var d = Mathf.DeltaAngle(mold.mold.eulerAngles.y, current.Target);   // how far the bucket still has to turn
+        if (Mathf.Abs(d) < 1.5f) { if (++aimSettled >= 8) stepLeft = 0; } else aimSettled = 0;
+        aimPhi += Mathf.Clamp(-d * 0.15f, -2f, 2f);
+        current.Xz = current.Centre + current.Radius * new Vector2(Mathf.Cos(aimPhi * ((float)Math.PI / 180f)), Mathf.Sin(aimPhi * ((float)Math.PI / 180f)));
+        stepFrom = current.Xz;
+        LastAimError = d;
+    }
+
+    public static float LastAimError;
+
+    // Place a mould (tower) at xz, turned so its bucket reads `angle`: press, step out to the rim, creep round
+    // until the bucket reads the angle, rest, release. The button stays down long enough to tip the bucket.
+    public static float QueueAimed(Vector2 xz, float angle, float radius, float hover)
+    {
+        var rim = xz + new Vector2(radius, 0);
+        Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = hover });
+        Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.2f });
+        Steps.Enqueue(new Step { Xz = rim, Down = true, Seconds = 0.4f });
+        Steps.Enqueue(new Step { Down = true, Seconds = 6f, Aim = true, Centre = xz, Radius = radius, Target = angle });
+        Steps.Enqueue(new Step { Down = true, Seconds = 0.3f, FollowPrev = true, MinDown = 1.4f });
+        Steps.Enqueue(new Step { Down = false, Seconds = 0.1f, FollowPrev = true });
+        return hover + 0.2f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
     }
 
     static bool wasDown;

@@ -62,6 +62,7 @@ Two exceptions:
 | `sandcastle_tool` | Take a tool: `ShovelMedium`, `RakeMedium`, `TowerRound`, `WallSimple`, `CrenelationSimple`, … |
 | `sandcastle_stroke` | Use the held tool: hover, press and hold, glide through `[x, z]` points, rest, release. |
 | `sandcastle_toolbox` | The held tool's options panel: list it, set a slider, pick a shape, press `confirm` or `cancel`. |
+| `sandcastle_tower` | Place the held tower turned to an exact bucket angle, watching the bucket while sweeping round. |
 | `sandcastle_wave` | Hold the wave button for `hold` seconds. Longer holds add more water. |
 | `sandcastle_save` | Save the beach as `<name>.save`, next to the player's saves. |
 | `sandcastle_console` | The game's console (god-mode). |
@@ -74,7 +75,7 @@ Beach coordinates are world `x, z`: the origin is the middle of the beach, `x` r
 These techniques were recorded from a human player and copied:
 
 - **Shovel:** a short press, a quick flick to where the sand should go, a short rest while the blade catches up, then release. The press itself scoops. For example: `hold 0.05, speed 8, endhold 0.3`.
-- **Round tower:** pick a shape on the panel (`radio`: −1 random, 0–4), set `transform_scale` (0.75–1.5) and `vegetation`. Then press and hold still for about 1.3 s, long enough for the bucket to tip over. Towers stack. The tower rotates like a spoke: while the button is held, the bucket turns by the angle the pointer sweeps round the placing point. Press on the spot, step out to a rim, then travel round the circle (`examples/spin_tower.py x z degrees`). The first step out from the centre adds an unpredictable kick, because the spoke has no direction until then. Hold still to place it square.
+- **Round tower:** pick a shape on the panel (`radio`: −1 random, 0–4), set `transform_scale` (0.75–1.5) and `vegetation`. Then press and hold still for about 1.3 s, long enough for the bucket to tip over. Towers stack. The tower rotates like a spoke: while the button is held, the bucket turns by the angle the pointer sweeps round the placing point. Press on the spot, step out to a rim, then travel round the circle (`examples/spin_tower.py x z degrees`). The bucket keeps whatever angle it drifted to while being carried, so a still placement lands at an arbitrary angle. `sandcastle_tower` (`/tower?x=&z=&angle=`) aims exactly: it creeps round the circle while watching the bucket's angle and releases on target. On shape 1 (spiral stairs), the foot of the stairs at bucket angle 0 is about 30° clockwise from facing the camera.
 - **Wall / crenellation:** trace the line while holding, release, set `transform_width` and `transform_height` (0.1–1; crenellations also have `transform_length`, the spacing), then press `confirm`.
 - **Rake:** hold and drag. Strokes along the shore cut deep grooves; strokes towards or away from the sea barely mark the sand.
 - **Waves:** a 1 s hold makes a small wave; a 3 s hold floods the beach.
@@ -96,7 +97,7 @@ Every endpoint is a GET and returns JSON:
 
 - **Game:** `/state`, `/saves`, `/load?i=`, `/play`, `/save?name=`.
 - **Reading the beach:** `/heightmap?n=`, `/items`, `/project?x=&z=`, `/controls`.
-- **Playing:** `/tool?type=&x=&z=`, `/stroke?pts=x,z;x,z&hold=&speed=&hover=&endhold=`, `/toolbox?label=&value=`, `/wave?hold=`.
+- **Playing:** `/tool?type=&x=&z=`, `/tower?x=&z=&angle=`, `/stroke?pts=x,z;x,z&hold=&speed=&hover=&endhold=`, `/toolbox?label=&value=`, `/wave?hold=`.
 - **Recording and god-mode:** `/record?action=start|stop` (logs the player's tool use frame by frame), `/paint`, `/console?cmd=`.
 
 `/new` is incomplete: it stalls at the menu.

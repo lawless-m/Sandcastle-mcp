@@ -94,6 +94,15 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "number"}}},
     },
     {
+        "name": "sandcastle_tower",
+        "description": "Place the held tower (TowerRound) at x,z turned to a bucket angle in degrees, the way a player "
+                       "does: press, step out to the rim, creep round while watching the bucket, release when it reads "
+                       "the angle. The bucket otherwise keeps whatever angle it drifted to while carried. Pick the shape "
+                       "with sandcastle_toolbox first (shape 1 = spiral stairs). Waits until the tower is placed.",
+        "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}, "z": {"type": "number"},
+                        "angle": {"type": "number"}}, "required": ["x", "z", "angle"]},
+    },
+    {
         "name": "sandcastle_save",
         "description": "Save the beach as the game's save does, as <name>.save next to the player's saves.",
         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}},
@@ -183,6 +192,15 @@ def call(name, args):
         return [text(d.get("log", json.dumps(d)))]
     if name == "sandcastle_tool":
         return [text(json.dumps(bridge("/tool", args)))]
+    if name == "sandcastle_tower":
+        r = bridge("/tower", args)
+        if "error" in r:
+            return [text(json.dumps(r))]
+        time.sleep(1.0)
+        deadline = time.time() + r["maxSeconds"] + 2
+        while bridge("/controls").get("driving") and time.time() < deadline:
+            time.sleep(0.2)
+        return [text("tower placed")]
     if name == "sandcastle_save":
         return [text(json.dumps(bridge("/save", args)))]
     if name == "sandcastle_wave":
