@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.4")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.8")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -163,6 +163,8 @@ static class Api
             "/toolbox" => ToolboxWatch.Use(q),
             "/tower" => PlaceTower(q),
             "/stroke" => Stroke(q),
+            "/hover" => Hover(q),
+            "/camera" => CameraShot(q),
             _ => throw new ArgumentException($"unknown path {parts[0]}; try /state, /heightmap?n=32, /paint?op=Add&x=0&z=0&sx=1&sy=0.2&sz=1")
         };
     }
@@ -293,6 +295,37 @@ static class Api
         Hands.SetPhase = q.Int("phase", 1) == 1;
         var seconds = Hands.Queue(pts, q.Float("speed", 8f), q.Float("hover", 0.3f), q.Float("hold", 0.15f), q.Float("endhold", 0.1f), q.Str("button", "primary") == "secondary");
         return Json.Obj(("queued", pts.Count.ToString()), ("seconds", Json.Num(seconds)), ("pending", Json.Num(Hands.PendingSeconds)));
+    }
+
+    // Moves the pointer to a beach point without pressing, carrying whatever is held; the hand then rests there.
+    static string Hover(Query q)
+    {
+        var beach = RequireBeach();
+        var xz = new Vector2(q.Float("x", 0), q.Float("z", 0));
+        var sp = Camera.main.WorldToScreenPoint(beach.SnapOnSurface(new Vector3(xz.x, 0, xz.y)));
+        if (sp.z <= 0 || sp.x < 0 || sp.y < 0 || sp.x > Screen.width || sp.y > Screen.height)
+            throw new ArgumentException($"point {xz.x},{xz.y} is off screen ({sp.x:F0},{sp.y:F0}); move the camera first");
+        var seconds = Hands.QueueHover(xz, q.Float("seconds", 0.6f));
+        return Json.Obj(("seconds", Json.Num(seconds)), ("pending", Json.Num(Hands.PendingSeconds)));
+    }
+
+    // The camera rig: a pivot on the beach, turned to look at it, and a zoom. With any of x, y, z, rx, ry, rz or
+    // zoom given, cuts to that shot (the others stay as they are), as the game does when it loads a beach.
+    static string CameraShot(Query q)
+    {
+        var rig = Game.Instance.cameraRig;
+        var t = rig.transform;
+        var p = t.position; var r = t.eulerAngles; var z = rig.GetZoom();
+        string[] keys = { "x", "y", "z", "rx", "ry", "rz", "zoom" };
+        if (Array.Exists(keys, k => q.Has(k)))
+        {
+            p = new Vector3(q.Float("x", p.x), q.Float("y", p.y), q.Float("z", p.z));
+            r = new Vector3(q.Float("rx", r.x), q.Float("ry", r.y), q.Float("rz", r.z));
+            rig.Set(p, Quaternion.Euler(r), q.Float("zoom", z));
+        }
+        return Json.Obj(("pivot", Json.Vec(t.position)), ("rotation", Json.Vec(t.eulerAngles)), ("zoom", Json.Num(rig.GetZoom())),
+                        ("orbit", Json.Vec(rig.orbit.localEulerAngles)), ("camera", Json.Vec(rig.cam.transform.position)),
+                        ("cameraRotation", Json.Vec(rig.cam.transform.eulerAngles)));
     }
 
     static string StartRecording() { Recorder.Start(); return Json.Obj(("recording", "true")); }
@@ -618,6 +651,7 @@ static class Hands
         public bool Aim; public Vector2 Centre; public float Radius, Target;   // creep round Centre until the bucket reads Target
         public bool Settle;              // hold still until the bucket has glided onto Centre
         public bool Look;                // at the end of this hover, refuse to go on unless the pointer is over Xz
+        public bool Park;                // resting after a queue: not driving, ended by the next queue
     }
 
     static readonly System.Collections.Generic.Queue<Step> Steps = new();
@@ -635,17 +669,23 @@ static class Hands
     public static bool SetPhase = true;
     static bool inOnPoint;
     static Vector2 frameDelta;
-    public static bool Driving => current != null || Steps.Count > 0;
+    // After a queue ends the hand rests where it stopped for a moment, as a player's would, rather than letting the
+    // tool jump to wherever the real mouse lies; the next queue glides on from there. Resting is not driving.
+    public static bool Driving => (current != null && !current.Park) || Steps.Count > 0;
 
     public static float PendingSeconds
     {
-        get { float t = stepLeft; foreach (var s in Steps) t += s.Seconds; return t; }
+        get { float t = current != null && current.Park ? 0 : stepLeft; foreach (var s in Steps) t += s.Seconds; return t; }
     }
+
+    static void EndRest() { if (current != null && current.Park) stepLeft = 0; }
+    static void Rest() => Steps.Enqueue(new Step { Down = false, Seconds = 2f, FollowPrev = true, Park = true });
 
     public static float Queue(System.Collections.Generic.List<Vector2> pts, float speed, float hover, float hold, float endHold, bool secondary)
     {
         float total = 0;
         void Add(Vector2 xz, bool down, float secs) { Steps.Enqueue(new Step { Xz = xz, Down = down, Secondary = secondary, Seconds = secs }); total += secs; }
+        EndRest();
         Add(pts[0], false, hover);                       // move there and let the tool aim
         Add(pts[0], true, hold);                         // press and hold (the shovel scoops while held)
         for (int i = 1; i < pts.Count; i++)              // drag along the path
@@ -655,6 +695,7 @@ static class Hands
         }
         Add(pts[^1], true, endHold);                     // brief hold at the end
         Add(pts[^1], false, 0.1f);                       // release
+        Rest();
         return total;
     }
 
@@ -791,10 +832,11 @@ static class Hands
     // line can meet a tower or the mound first, and the bucket would drop there; a tipped bucket cannot be taken back.
     static void LookStep(PlayerControls pc)
     {
-        if (stepLeft > Time.unscaledDeltaTime * 1.5f) return;
+        // The tool trails the pointer with a springy lag, so give it time to arrive; go on as soon as it does.
         var c = pc.cursorPosition;
         var off = (new Vector2(c.x, c.z) - current.Xz).magnitude;
-        if (off <= 0.1f) return;
+        if (off <= 0.1f) { stepLeft = 0; return; }
+        if (stepLeft > Time.unscaledDeltaTime * 1.5f) return;
         LastPlaceError = $"spot hidden from the camera: the pointer meets the sand {off:F2} m away; nothing placed. Move the camera";
         Steps.Clear();
         stepLeft = 0;
@@ -802,19 +844,29 @@ static class Hands
 
     // Place a mould (tower) at xz, turned so its bucket reads `angle`: press, step out to the rim, creep round
     // until the bucket reads the angle, rest, release. The button stays down long enough to tip the bucket.
+    public static float QueueHover(Vector2 xz, float seconds)
+    {
+        EndRest();
+        Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = seconds });
+        Rest();
+        return seconds;
+    }
+
     public static float QueueAimed(Vector2 xz, float angle, float radius, float hover)
     {
         var rim = xz + new Vector2(radius, 0);
         LastPlaceError = "";
+        EndRest();
         Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = hover });
-        Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = 0.2f, Look = true });
+        Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = 0.6f, Look = true });
         Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.1f });
         Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.8f, Settle = true, Centre = xz });
         Steps.Enqueue(new Step { Xz = rim, Down = true, Seconds = 0.4f });
         Steps.Enqueue(new Step { Down = true, Seconds = 6f, Aim = true, Centre = xz, Radius = radius, Target = angle });
         Steps.Enqueue(new Step { Down = true, Seconds = 0.3f, FollowPrev = true, MinDown = 1.4f });
         Steps.Enqueue(new Step { Down = false, Seconds = 0.1f, FollowPrev = true });
-        return hover + 0.2f + 0.1f + 0.8f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
+        Rest();
+        return hover + 0.6f + 0.1f + 0.8f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
     }
 
     static bool wasDown;
@@ -838,6 +890,7 @@ class Query
 
     public string Str(string k, string d) => values.TryGetValue(k, out var v) ? v : d;
     public float Float(string k, float d) => values.TryGetValue(k, out var v) ? float.Parse(v, CultureInfo.InvariantCulture) : d;
+    public bool Has(string k) => values.ContainsKey(k);
     public int Int(string k, int d) => values.TryGetValue(k, out var v) ? int.Parse(v, CultureInfo.InvariantCulture) : d;
 }
 

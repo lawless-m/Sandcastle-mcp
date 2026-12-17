@@ -106,6 +106,26 @@ TOOLS = [
                         "angle": {"type": "number"}}, "required": ["x", "z", "angle"]},
     },
     {
+        "name": "sandcastle_hover",
+        "description": "Move the pointer to beach point x,z without pressing, carrying whatever is held, as a player "
+                       "moves the mouse. The hand then rests there for 2 seconds: press the panel's drop_tool_hint "
+                       "button with sandcastle_toolbox in that time to put the held tool down there.",
+        "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}, "z": {"type": "number"},
+                        "seconds": {"type": "number", "description": "how long the move takes (default 0.6)"}},
+                        "required": ["x", "z"]},
+    },
+    {
+        "name": "sandcastle_camera",
+        "description": "Cut the camera to a shot, or with no arguments report the current one. x,z: the beach point "
+                       "to look at (the castle stands near -3.5,-1; the sea is towards +x). heading: the way the "
+                       "camera faces, 0 = along the shore towards +z, 90 = out to sea, 180 = along the shore towards "
+                       "-z, 270 = inland. tilt: degrees below the horizon, 5..90 (90 = straight down). zoom: 0 far "
+                       "(about 90 m) .. 1 close. Arguments left out keep their current value.",
+        "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}, "z": {"type": "number"},
+                        "y": {"type": "number", "description": "height of the point looked at; the sand is about 1.2"},
+                        "heading": {"type": "number"}, "tilt": {"type": "number"}, "zoom": {"type": "number"}}},
+    },
+    {
         "name": "sandcastle_project",
         "description": "Where the beach point x,z is on the screen, in pixels from the bottom left, and its distance "
                        "from the camera. Use it to check a point is in view, or to work from the far side towards "
@@ -183,7 +203,11 @@ def stroke(args):
     r = bridge("/stroke", params)
     if "error" in r:
         return [text(json.dumps(r))]
-    time.sleep(r["pending"] + 0.3)
+    # Wait until the hand has finished (it then rests where it stopped, which is not driving).
+    time.sleep(0.1)
+    deadline = time.time() + r["pending"] + 3
+    while bridge("/controls").get("driving") and time.time() < deadline:
+        time.sleep(0.05)
     return [text(f"stroke done ({r['seconds']:.1f} s)")]
 
 
@@ -207,12 +231,32 @@ def call(name, args):
         r = bridge("/tower", args)
         if "error" in r:
             return [text(json.dumps(r))]
-        time.sleep(1.0)
+        time.sleep(0.1)
         deadline = time.time() + r["maxSeconds"] + 2
         while bridge("/controls").get("driving") and time.time() < deadline:
-            time.sleep(0.2)
+            time.sleep(0.05)
         err = bridge("/controls").get("placeError")
         return [text(json.dumps({"error": err}) if err else "tower placed")]
+    if name == "sandcastle_hover":
+        r = bridge("/hover", args)
+        if "error" in r:
+            return [text(json.dumps(r))]
+        time.sleep(0.1)
+        while bridge("/controls").get("driving"):
+            time.sleep(0.05)
+        return [text("pointer there")]
+    if name == "sandcastle_camera":
+        params = {k: args[k] for k in ("x", "y", "z", "zoom") if k in args}
+        if "tilt" in args:
+            params["rx"] = args["tilt"] - 90           # the rig's orbit: 0 looks straight down
+        if "heading" in args:
+            params["ry"] = args["heading"]
+        r = bridge("/camera", params)
+        if "orbit" in r:
+            rx = r["orbit"][0]
+            r = {"x": r["pivot"][0], "y": r["pivot"][1], "z": r["pivot"][2], "heading": round(r["orbit"][1], 1),
+                 "tilt": round(90 + (rx - 360 if rx > 180 else rx), 1), "zoom": round(r["zoom"], 3)}
+        return [text(json.dumps(r))]
     if name == "sandcastle_project":
         return [text(json.dumps(bridge("/project", args)))]
     if name == "sandcastle_save":
