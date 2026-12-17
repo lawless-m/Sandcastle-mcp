@@ -21,7 +21,7 @@ OUT = os.path.join(HERE, "out")
 
 # The castle: centred on the dry sand between the dunes and the sea (the sea is towards +x).
 CX, CZ = -3.5, -1.0
-MOAT_R, SPOIL_R = 2.4, 0.9
+MOAT_R, BERM_R = 2.4, 3.4
 CORNER = 1.0
 
 
@@ -71,25 +71,30 @@ def step(title):
 
 
 def build(m):
-    step("Moat and mound: 48 shovel scoops thrown inwards")
+    step("Moat and berm: 48 shovel scoops thrown outwards, leaving the castle's ground flat")
     m.call("sandcastle_tool", type="ShovelMedium", x=CX - MOAT_R, z=CZ)
     for lap in range(2):
         for k in range(24):
             a = math.radians(k * 15 + lap * 7.5)
-            b = a + math.radians(40)          # throw a little round the ring, to spread the mound
+            b = a + math.radians(10)          # throw a little round the ring, to spread the berm
             m.call("sandcastle_stroke", points=[[CX + MOAT_R * math.cos(a), CZ + MOAT_R * math.sin(a)],
-                                                [CX + SPOIL_R * math.cos(b), CZ + SPOIL_R * math.sin(b)]],
+                                                [CX + BERM_R * math.cos(b), CZ + BERM_R * math.sin(b)]],
                    hover=0.3, hold=0.05, speed=8, endhold=0.3)
     m.screenshot("1-moat")
 
     corners = [[CX - CORNER, CZ - CORNER], [CX + CORNER, CZ - CORNER], [CX + CORNER, CZ + CORNER], [CX - CORNER, CZ + CORNER]]
 
-    step("Four round towers")
+    # Build from the far side towards the camera, so no tower hides a corner still to come.
+    def distance(c):
+        return json.loads(m.call("sandcastle_project", x=c[0], z=c[1])[0]["text"])["screen"][2]
+    far_first = sorted(range(4), key=lambda i: -distance(corners[i]))
+
+    step("Four round towers, furthest from the camera first")
     m.call("sandcastle_tool", type="TowerRound", x=corners[0][0], z=corners[0][1])
     m.call("sandcastle_toolbox", label="radio", value=0)
     m.call("sandcastle_toolbox", label="transform_scale", value=1)
-    for x, z in corners:
-        m.call("sandcastle_tower", x=x, z=z, angle=0)
+    for i in far_first:
+        m.call("sandcastle_tower", x=corners[i][0], z=corners[i][1], angle=0)
     m.screenshot("1b-towers")
 
     for tool, height, width, spacing in (("WallSimple", 0.35, 0.3, None), ("CrenelationSimple", 0.25, 0.3, 0.3)):
@@ -108,8 +113,8 @@ def build(m):
     m.call("sandcastle_tool", type="TowerRound", x=corners[0][0], z=corners[0][1])
     m.call("sandcastle_toolbox", label="radio", value=1)          # shape 1: spiral stairs
     m.call("sandcastle_toolbox", label="transform_scale", value=0.8)
-    for (x, z), angle in zip(corners, (0, 90, 180, 270)):
-        m.call("sandcastle_tower", x=x, z=z, angle=angle)
+    for i in far_first:
+        m.call("sandcastle_tower", x=corners[i][0], z=corners[i][1], angle=90 * i)
     m.screenshot("2-castle")
     print("  ", m.call("sandcastle_save", name="Claude Castle")[0]["text"])
 

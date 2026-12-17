@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.2")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.4")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -309,7 +309,7 @@ static class Api
                         ("draggable", Json.Str(pc.draggable != null ? pc.draggable.GetIl2CppType().Name : "")),
                         ("dragDistance", Json.Num(pc.dragDistance)),
                         ("screen", $"[{Screen.width},{Screen.height}]"),
-                        ("driving", Hands.Driving ? "true" : "false"), ("aimError", Json.Num(Hands.LastAimError)));
+                        ("driving", Hands.Driving ? "true" : "false"), ("aimError", Json.Num(Hands.LastAimError)), ("placeError", Json.Str(Hands.LastPlaceError)));
     }
 
     // Every item on the beach: tools, moulds, toys and findables, with where they lie.
@@ -617,6 +617,7 @@ static class Hands
         public float MinDown;            // keep the button down at least this long since the press
         public bool Aim; public Vector2 Centre; public float Radius, Target;   // creep round Centre until the bucket reads Target
         public bool Settle;              // hold still until the bucket has glided onto Centre
+        public bool Look;                // at the end of this hover, refuse to go on unless the pointer is over Xz
     }
 
     static readonly System.Collections.Generic.Queue<Step> Steps = new();
@@ -688,6 +689,7 @@ static class Hands
             stepLeft -= Time.unscaledDeltaTime; decrementFrame = Time.frameCount;
             if (current.Aim) AimStep(pc);
             if (current.Settle) SettleStep(pc);
+            if (current.Look) LookStep(pc);
         }
 
         pc.startedOverUi = false;   // the real mouse may rest on a UI button (see OverUiWhileDriving)
@@ -773,6 +775,7 @@ static class Hands
     }
 
     public static float LastAimError;
+    public static string LastPlaceError = "";
 
     // The bucket glides to the pressed spot over a few frames; moving on before it arrives drags it off the spot.
     static void SettleStep(PlayerControls pc)
@@ -780,7 +783,21 @@ static class Hands
         var mold = pc.ActiveItem != null ? pc.ActiveItem.TryCast<Mold>() : null;
         if (mold == null || mold.mold == null) { stepLeft = 0; return; }
         var p = mold.mold.position;
-        if ((new Vector2(p.x, p.z) - current.Centre).magnitude < 0.02f) stepLeft = 0;
+        var off = (new Vector2(p.x, p.z) - current.Centre).magnitude;
+        if (off < 0.02f) stepLeft = 0;
+    }
+
+    // Before pressing, look: the sand under the pointer must be the spot itself. With a low camera the pointer's
+    // line can meet a tower or the mound first, and the bucket would drop there; a tipped bucket cannot be taken back.
+    static void LookStep(PlayerControls pc)
+    {
+        if (stepLeft > Time.unscaledDeltaTime * 1.5f) return;
+        var c = pc.cursorPosition;
+        var off = (new Vector2(c.x, c.z) - current.Xz).magnitude;
+        if (off <= 0.1f) return;
+        LastPlaceError = $"spot hidden from the camera: the pointer meets the sand {off:F2} m away; nothing placed. Move the camera";
+        Steps.Clear();
+        stepLeft = 0;
     }
 
     // Place a mould (tower) at xz, turned so its bucket reads `angle`: press, step out to the rim, creep round
@@ -788,14 +805,16 @@ static class Hands
     public static float QueueAimed(Vector2 xz, float angle, float radius, float hover)
     {
         var rim = xz + new Vector2(radius, 0);
+        LastPlaceError = "";
         Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = hover });
+        Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = 0.2f, Look = true });
         Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.1f });
-        Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 2f, Settle = true, Centre = xz });
+        Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.8f, Settle = true, Centre = xz });
         Steps.Enqueue(new Step { Xz = rim, Down = true, Seconds = 0.4f });
         Steps.Enqueue(new Step { Down = true, Seconds = 6f, Aim = true, Centre = xz, Radius = radius, Target = angle });
         Steps.Enqueue(new Step { Down = true, Seconds = 0.3f, FollowPrev = true, MinDown = 1.4f });
         Steps.Enqueue(new Step { Down = false, Seconds = 0.1f, FollowPrev = true });
-        return hover + 0.1f + 2f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
+        return hover + 0.2f + 0.1f + 0.8f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
     }
 
     static bool wasDown;

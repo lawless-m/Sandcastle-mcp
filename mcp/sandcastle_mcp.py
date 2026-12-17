@@ -98,9 +98,20 @@ TOOLS = [
         "description": "Place the held tower (TowerRound) at x,z turned to a bucket angle in degrees, the way a player "
                        "does: press, step out to the rim, creep round while watching the bucket, release when it reads "
                        "the angle. The bucket otherwise keeps whatever angle it drifted to while carried. Pick the shape "
-                       "with sandcastle_toolbox first (shape 1 = spiral stairs). Waits until the tower is placed.",
+                       "with sandcastle_toolbox first (shape 1 = spiral stairs). Waits until the tower is placed. "
+                       "Before pressing it checks the spot is in view: if the pointer's line from the camera meets a "
+                       "tower or a bank first, it presses nothing and returns an error. Build the corners furthest "
+                       "from the camera first (see sandcastle_project).",
         "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}, "z": {"type": "number"},
                         "angle": {"type": "number"}}, "required": ["x", "z", "angle"]},
+    },
+    {
+        "name": "sandcastle_project",
+        "description": "Where the beach point x,z is on the screen, in pixels from the bottom left, and its distance "
+                       "from the camera. Use it to check a point is in view, or to work from the far side towards "
+                       "the camera.",
+        "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}, "z": {"type": "number"}},
+                        "required": ["x", "z"]},
     },
     {
         "name": "sandcastle_save",
@@ -200,7 +211,10 @@ def call(name, args):
         deadline = time.time() + r["maxSeconds"] + 2
         while bridge("/controls").get("driving") and time.time() < deadline:
             time.sleep(0.2)
-        return [text("tower placed")]
+        err = bridge("/controls").get("placeError")
+        return [text(json.dumps({"error": err}) if err else "tower placed")]
+    if name == "sandcastle_project":
+        return [text(json.dumps(bridge("/project", args)))]
     if name == "sandcastle_save":
         return [text(json.dumps(bridge("/save", args)))]
     if name == "sandcastle_wave":
