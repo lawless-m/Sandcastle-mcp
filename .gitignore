@@ -1,0 +1,4 @@
+tmp/
+.devlog/
+plugin/bin/
+plugin/obj/
