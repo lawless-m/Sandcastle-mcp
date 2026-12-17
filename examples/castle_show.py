@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a castle, flood it, then sign the sand "Claude" with a finger, all through the MCP server.
+"""Build a castle, sign the sand "Claude" with a finger, then flood it again and again, all through the MCP server.
 
 This is an MCP client: it starts mcp/sandcastle_mcp.py and calls its tools, as Claude would.
 The game must be running with the bridge, and you must be on a beach.
@@ -90,6 +90,7 @@ def build(m):
     m.call("sandcastle_toolbox", label="transform_scale", value=1)
     for x, z in corners:
         m.call("sandcastle_tower", x=x, z=z, angle=0)
+    m.screenshot("1b-towers")
 
     for tool, height, width, spacing in (("WallSimple", 0.35, 0.3, None), ("CrenelationSimple", 0.25, 0.3, 0.3)):
         step(f"{tool}: trace each side, set the sliders, tick")
@@ -113,14 +114,18 @@ def build(m):
     print("  ", m.call("sandcastle_save", name="Claude Castle")[0]["text"])
 
 
-def flood(m, waves=3):
+def flood(m, waves=6, rest=15):
+    step(f"Admire it for {rest} seconds")
+    time.sleep(rest)
     for w in range(1, waves + 1):
-        step(f"Wave {w}: hold the wave button for 3 seconds")
-        m.call("sandcastle_wave", hold=3)
-        time.sleep(8)
-        m.screenshot(f"3-wave{w}-flood")
-        time.sleep(12)                          # let the water drain
-        m.screenshot(f"4-wave{w}-after")
+        big = w == waves                        # the last one is the biggest the button allows
+        hold = 10 if big else 3
+        step(f"Wave {w}: hold the wave button for {hold} seconds")
+        m.call("sandcastle_wave", hold=hold)
+        time.sleep(hold + 5)
+        m.screenshot(f"4-wave{w}-flood")
+        time.sleep(20 if big else rest)         # let the water drain
+        m.screenshot(f"5-wave{w}-after")
 
 
 # Single-stroke letters in a box 1 unit high (v up); each letter is a list of polylines.
@@ -150,15 +155,15 @@ def write(m, word="Claude", x0=-7.6, z0=-5.6, size=1.2, gap=0.18):
             pts = [[round(x + u * size, 3), round(z0 + v * size, 3)] for u, v in line]
             m.call("sandcastle_stroke", points=pts, hover=0.2, hold=0.05, speed=1.5, endhold=0.05)
         x += (width + gap) * size
-    m.screenshot("5-signed")
+    m.screenshot("3-signed")
 
 
 def main():
     m = Mcp()
     print(m.call("sandcastle_state")[0]["text"])
     build(m)
-    flood(m)
     write(m)
+    flood(m)
     print("\nDone.")
 
 

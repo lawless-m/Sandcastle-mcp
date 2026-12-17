@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.0")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.12.2")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -505,7 +505,7 @@ static class AnyToolSpy
         var tr = t.transform;
         var s = $"pos={tr.position} rot={tr.eulerAngles.y:F0} scale={tr.localScale}";
         var mold = t.TryCast<Mold>();
-        if (mold != null) s += $" wet={mold.wet} raze={mold.raze} variation={mold.variation} bucketRot={(mold.mold != null ? mold.mold.eulerAngles.y : float.NaN):F0}";
+        if (mold != null) s += $" wet={mold.wet} raze={mold.raze} variation={mold.variation} bucketRot={(mold.mold != null ? mold.mold.eulerAngles.y : float.NaN):F0} stage={mold.stage} bucketPos={(mold.mold != null ? mold.mold.position : Vector3.zero)}";
         var wall = t.TryCast<Wall>();
         if (wall != null) s += $" spacing={wall.spacing:F2} wallScale={wall.scale} crenelation={wall.crenelation}";
         var rake = t.TryCast<Rake>();
@@ -616,6 +616,7 @@ static class Hands
         public bool FollowPrev;          // start where the previous step ended (after an aim step)
         public float MinDown;            // keep the button down at least this long since the press
         public bool Aim; public Vector2 Centre; public float Radius, Target;   // creep round Centre until the bucket reads Target
+        public bool Settle;              // hold still until the bucket has glided onto Centre
     }
 
     static readonly System.Collections.Generic.Queue<Step> Steps = new();
@@ -686,6 +687,7 @@ static class Hands
         {
             stepLeft -= Time.unscaledDeltaTime; decrementFrame = Time.frameCount;
             if (current.Aim) AimStep(pc);
+            if (current.Settle) SettleStep(pc);
         }
 
         pc.startedOverUi = false;   // the real mouse may rest on a UI button (see OverUiWhileDriving)
@@ -772,18 +774,28 @@ static class Hands
 
     public static float LastAimError;
 
+    // The bucket glides to the pressed spot over a few frames; moving on before it arrives drags it off the spot.
+    static void SettleStep(PlayerControls pc)
+    {
+        var mold = pc.ActiveItem != null ? pc.ActiveItem.TryCast<Mold>() : null;
+        if (mold == null || mold.mold == null) { stepLeft = 0; return; }
+        var p = mold.mold.position;
+        if ((new Vector2(p.x, p.z) - current.Centre).magnitude < 0.02f) stepLeft = 0;
+    }
+
     // Place a mould (tower) at xz, turned so its bucket reads `angle`: press, step out to the rim, creep round
     // until the bucket reads the angle, rest, release. The button stays down long enough to tip the bucket.
     public static float QueueAimed(Vector2 xz, float angle, float radius, float hover)
     {
         var rim = xz + new Vector2(radius, 0);
         Steps.Enqueue(new Step { Xz = xz, Down = false, Seconds = hover });
-        Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.2f });
+        Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 0.1f });
+        Steps.Enqueue(new Step { Xz = xz, Down = true, Seconds = 2f, Settle = true, Centre = xz });
         Steps.Enqueue(new Step { Xz = rim, Down = true, Seconds = 0.4f });
         Steps.Enqueue(new Step { Down = true, Seconds = 6f, Aim = true, Centre = xz, Radius = radius, Target = angle });
         Steps.Enqueue(new Step { Down = true, Seconds = 0.3f, FollowPrev = true, MinDown = 1.4f });
         Steps.Enqueue(new Step { Down = false, Seconds = 0.1f, FollowPrev = true });
-        return hover + 0.2f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
+        return hover + 0.1f + 2f + 0.4f + 6f + 1.4f + 0.1f;   // an upper bound: aiming usually ends early
     }
 
     static bool wasDown;
