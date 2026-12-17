@@ -74,7 +74,7 @@ Beach coordinates are world `x, z`: the origin is the middle of the beach, `x` r
 These techniques were recorded from a human player and copied:
 
 - **Shovel:** a short press, a quick flick to where the sand should go, a short rest while the blade catches up, then release. The press itself scoops. For example: `hold 0.05, speed 8, endhold 0.3`.
-- **Round tower:** pick a shape on the panel (`radio`: −1 random, 0–4), set `transform_scale` (0.75–1.5) and `vegetation`. Then press and hold still for about 1.3 s, long enough for the bucket to tip over. Towers stack. Moving the pointer while the button is held rotates the tower; hold still to place it square.
+- **Round tower:** pick a shape on the panel (`radio`: −1 random, 0–4), set `transform_scale` (0.75–1.5) and `vegetation`. Then press and hold still for about 1.3 s, long enough for the bucket to tip over. Towers stack. The tower rotates like a spoke: while the button is held, the bucket turns by the angle the pointer sweeps round the placing point. Press on the spot, step out to a rim, then travel round the circle (`examples/spin_tower.py x z degrees`). The first step out from the centre adds an unpredictable kick, because the spoke has no direction until then. Hold still to place it square.
 - **Wall / crenellation:** trace the line while holding, release, set `transform_width` and `transform_height` (0.1–1; crenellations also have `transform_length`, the spacing), then press `confirm`.
 - **Rake:** hold and drag. Strokes along the shore cut deep grooves; strokes towards or away from the sea barely mark the sand.
 - **Waves:** a 1 s hold makes a small wave; a 3 s hold floods the beach.
@@ -87,6 +87,7 @@ These techniques were recorded from a human player and copied:
 tools/restart_game.sh            # restart the game and open the first save (needs one save)
 examples/build_castle.sh         # moat and mound, 4 towers, walls, crenellations, upper towers, save
 python3 examples/siege.py        # waves until the flags fall
+python3 examples/spin_tower.py -1.5 3 90   # a tower turned by sweeping a quarter circle
 ```
 
 ## HTTP API

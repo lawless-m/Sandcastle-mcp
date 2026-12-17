@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.1")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.2")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -492,7 +492,7 @@ static class AnyToolSpy
         var tr = t.transform;
         var s = $"pos={tr.position} rot={tr.eulerAngles.y:F0} scale={tr.localScale}";
         var mold = t.TryCast<Mold>();
-        if (mold != null) s += $" wet={mold.wet} raze={mold.raze} variation={mold.variation}";
+        if (mold != null) s += $" wet={mold.wet} raze={mold.raze} variation={mold.variation} bucketRot={(mold.mold != null ? mold.mold.eulerAngles.y : float.NaN):F0}";
         var wall = t.TryCast<Wall>();
         if (wall != null) s += $" spacing={wall.spacing:F2} wallScale={wall.scale} crenelation={wall.crenelation}";
         var rake = t.TryCast<Rake>();
