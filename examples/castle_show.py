@@ -23,8 +23,7 @@ OUT = os.path.join(HERE, "out")
 CX, CZ = -3.5, -1.0
 MOAT_R, BERM_R = 2.4, 3.4
 CORNER = 1.0
-# Inland beyond the berm, one spot per tool, so each is put down out of the way and not on top of another.
-PARK = {"ShovelMedium": (-7.2, -0.3), "TowerRound": (-6.5, 1.8), "WallSimple": (-5.4, 3.0), "CrenelationSimple": (-7.4, -2.2)}
+PARK = (-6.5, 1.8)          # inland beyond the berm: where tools are put down out of the way
 
 # Camera shots. heading: 0 along the shore (+z), 90 out to sea; tilt: degrees below the horizon; zoom: 0 far .. 1 close.
 ESTABLISH = dict(x=0.46, y=1.5, z=-0.82, heading=298.8, tilt=73.4, zoom=0)   # Matt's shot: the whole beach, high up
@@ -79,10 +78,9 @@ class Mcp:
                 print("   screenshot:", path)
 
 
-def put_down(m, tool):
-    """Carry the held tool off the castle and put it down in its own spot, as a player tidies up."""
-    x, z = PARK[tool]
-    m.call("sandcastle_hover", x=x, z=z)
+def put_down(m):
+    """Carry the held tool off the castle and put it down, as a player tidies up."""
+    m.call("sandcastle_hover", x=PARK[0], z=PARK[1])
     m.call("sandcastle_toolbox", label="drop_tool_hint")
 
 
@@ -120,7 +118,7 @@ def build(m):
     scoops.sort(key=lambda s: -distance(s[0]))
     for points in scoops:
         m.call("sandcastle_stroke", points=points, hover=0.3, hold=0.05, speed=8, endhold=0.3)
-    put_down(m, "ShovelMedium")
+    put_down(m)
     m.screenshot("1-moat")
     look(m, **FAR_DUNES)                                         # the moat and berm
     shot(m, **WORK)
@@ -136,7 +134,7 @@ def build(m):
     m.call("sandcastle_toolbox", label="transform_scale", value=1)
     for i in far_first:
         m.call("sandcastle_tower", x=corners[i][0], z=corners[i][1], angle=0)
-    put_down(m, "TowerRound")
+    put_down(m)
     m.screenshot("1b-towers")
     look(m, **FROM_SEA)                                          # the towers, from the sea
     shot(m, **WORK)
@@ -152,7 +150,7 @@ def build(m):
                 m.call("sandcastle_toolbox", label="transform_length", value=spacing)
             m.call("sandcastle_toolbox", label="confirm")
             time.sleep(1.5)
-        put_down(m, tool)
+        put_down(m)
         look(m, **FAR_SEA)                                       # round the back
         shot(m, **WORK)
 
@@ -162,7 +160,7 @@ def build(m):
     m.call("sandcastle_toolbox", label="transform_scale", value=0.8)
     for i in far_first:
         m.call("sandcastle_tower", x=corners[i][0], z=corners[i][1], angle=90 * i)
-    put_down(m, "TowerRound")
+    put_down(m)
     m.screenshot("2-castle")
     look(m, seconds=6, **FROM_DUNES)                             # the finished castle, the sea beyond
     shot(m, **WORK)
