@@ -79,10 +79,17 @@ These techniques were recorded from a human player and copied:
 - **Wall / crenellation:** trace the line while holding, release, set `transform_width` and `transform_height` (0.1–1; crenellations also have `transform_length`, the spacing), then press `confirm`.
 - **Rake:** hold and drag. Strokes along the shore cut deep grooves; strokes towards or away from the sea barely mark the sand.
 - **Waves:** a 1 s hold makes a small wave; a 3 s hold floods the beach.
+- **Finger:** press the panel's `drop_tool_hint` button to empty your hand. A stroke with no tool then draws a groove with a finger, about 1 cm deep.
 
 ## Examples
 
-`examples/` builds and besieges a small castle:
+`examples/castle_show.py` is the whole show, played through the MCP server as Claude would: a small MCP client that starts `mcp/sandcastle_mcp.py` and calls its tools. It digs a moat and mound, builds towers, walls and crenellations, crowns the corners with stairs towers turned a quarter apart, saves, floods the beach three times, then drops the tool and writes "Claude" in the sand with a finger. Screenshots of each stage go to `examples/out/`. Start it on a beach:
+
+```
+python3 examples/castle_show.py
+```
+
+The other scripts call the bridge's HTTP API directly:
 
 ```
 tools/restart_game.sh            # restart the game and open the first save (needs one save)

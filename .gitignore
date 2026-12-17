@@ -2,3 +2,4 @@ tmp/
 .devlog/
 plugin/bin/
 plugin/obj/
+examples/out/
