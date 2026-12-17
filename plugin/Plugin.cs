@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace SandcastleBridge;
 
-[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.2")]
+[BepInPlugin("claude.sandcastle.bridge", "Sandcastle Bridge", "0.11.3")]
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource L;
@@ -509,6 +509,7 @@ static class ToolboxWatch
     class Control
     {
         public string Kind = "", Label = "";
+        public IntPtr Panel;                       // the Toolbox it belongs to
         public float Min, Max;
         public string[] Options = Array.Empty<string>();
         public Il2CppSystem.Object Ui;             // BSlider, BRadio or BButton, to check it is still on screen
@@ -519,33 +520,33 @@ static class ToolboxWatch
 
     [HarmonyLib.HarmonyPatch(typeof(Toolbox), nameof(Toolbox.Clear))]
     [HarmonyLib.HarmonyPrefix]
-    static void Clear() => controls.Clear();
+    static void Clear(Toolbox __instance) => controls.RemoveAll(c => c.Panel == __instance.Pointer);   // only that panel's controls
 
     [HarmonyLib.HarmonyPatch(typeof(Toolbox), nameof(Toolbox.AddSlider))]
     [HarmonyLib.HarmonyPostfix]
-    static void Slider(BSlider __result, float minValue, float maxValue, string tooltip, UnityEngine.Events.UnityAction<float> onChange)
+    static void Slider(Toolbox __instance, BSlider __result, float minValue, float maxValue, string tooltip, UnityEngine.Events.UnityAction<float> onChange)
     {
         var ui = __result;
-        controls.Add(new Control { Kind = "slider", Label = tooltip, Min = minValue, Max = maxValue, Ui = ui,
+        controls.Add(new Control { Panel = __instance.Pointer, Kind = "slider", Label = tooltip, Min = minValue, Max = maxValue, Ui = ui,
             Set = v => { ui.Value = v; onChange?.Invoke(v); } });
     }
 
     [HarmonyLib.HarmonyPatch(typeof(Toolbox), nameof(Toolbox.AddRadio))]
     [HarmonyLib.HarmonyPostfix]
-    static void Radio(BRadio __result, Il2CppSystem.Collections.Generic.List<BRadio.OptionItem> items, UnityEngine.Events.UnityAction<int> onChange)
+    static void Radio(Toolbox __instance, BRadio __result, Il2CppSystem.Collections.Generic.List<BRadio.OptionItem> items, UnityEngine.Events.UnityAction<int> onChange)
     {
         var ui = __result;
         var names = new string[items.Count];
         for (int i = 0; i < items.Count; i++) names[i] = $"{items[i].value}:{items[i].name}";
-        controls.Add(new Control { Kind = "radio", Label = "radio", Options = names, Ui = ui,
+        controls.Add(new Control { Panel = __instance.Pointer, Kind = "radio", Label = "radio", Options = names, Ui = ui,
             Set = v => { ui.Value = (int)v; onChange?.Invoke((int)v); } });
     }
 
     [HarmonyLib.HarmonyPatch(typeof(Toolbox), nameof(Toolbox.AddButton))]
     [HarmonyLib.HarmonyPostfix]
-    static void Button(BButton __result, string tooltip, UnityEngine.Events.UnityAction onClick)
+    static void Button(Toolbox __instance, BButton __result, string tooltip, UnityEngine.Events.UnityAction onClick)
     {
-        controls.Add(new Control { Kind = "button", Label = tooltip, Ui = __result, Set = _ => onClick?.Invoke() });
+        controls.Add(new Control { Panel = __instance.Pointer, Kind = "button", Label = tooltip, Ui = __result, Set = _ => onClick?.Invoke() });
     }
 
     // /toolbox lists the controls; /toolbox?label=transform_height&value=0.5 sets a slider; for a radio give the
