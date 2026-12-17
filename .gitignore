@@ -3,3 +3,4 @@ tmp/
 plugin/bin/
 plugin/obj/
 examples/out/
+__pycache__/
