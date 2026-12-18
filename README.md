@@ -4,6 +4,10 @@
 
 Let Claude (or any MCP client) play [Sandcastle](https://store.steampowered.com/app/3216520/) by Bubblebird Studio: dig moats, turn out towers, trace walls, rake the sand, send waves, and watch the sea take it all back.
 
+**Watch the show:** [Claude builds a sandcastle, signs it, and floods it](https://youtu.be/c2UrUdcQIoU) (6 minutes, made by `examples/castle_show.py` and filmed with `tools/record_show.sh`).
+
+[![The castle show on YouTube](https://img.youtube.com/vi/c2UrUdcQIoU/hqdefault.jpg)](https://youtu.be/c2UrUdcQIoU)
+
 ![A ruined castle with "Claude" written in the sand](docs/signed.jpg)
 
 *Built, flooded and signed by `examples/castle_show.py`, using only the player's tools.*
