@@ -1,5 +1,7 @@
 # Sandcastle MCP
 
+<p align="center"><img src="docs/builder.jpg" alt="A robot in a straw hat building a sandcastle on the beach" width="480"></p>
+
 Let Claude (or any MCP client) play [Sandcastle](https://store.steampowered.com/app/3216520/) by Bubblebird Studio: dig moats, turn out towers, trace walls, rake the sand, send waves, and watch the sea take it all back.
 
 ![A ruined castle with "Claude" written in the sand](docs/signed.jpg)
