@@ -114,7 +114,7 @@ python3 examples/castle_show.py
 tools/record_show.sh             # the same, filmed: the game window and only the game's sound, to examples/out/castle_show.mp4
 ```
 
-`tools/record_show.sh` needs `ffmpeg`, `xdotool` and PipeWire or PulseAudio. While it films, it routes the game's sound through a private sink that loops back to your speakers, so other programs' sounds stay out of the film; afterwards everything goes back as it was.
+`tools/record_show.sh` needs `ffmpeg`, `xdotool`, a compositor (so a covered window still has its whole picture) and PipeWire or PulseAudio. It films the game window itself, so other windows on top of it don't get into the film. While it films, it routes the game's sound through a private sink that loops back to your speakers, so other programs' sounds stay out of the film; afterwards everything goes back as it was.
 
 The other scripts call the bridge's HTTP API directly:
 

@@ -2,8 +2,7 @@
 # Record the game window, with only the game's own sound, while the castle show runs.
 # Writes examples/out/castle_show.mp4 (set OUT to change it; set SHOW to run something else).
 cd "$(dirname "$0")/.."
-W=$(xdotool search --name '^Sandcastle$' | tail -1)
-eval $(xdotool getwindowgeometry --shell "$W")
+W=$(xdotool search --name '^Sandcastle$' | tail -1)   # film the window itself: other windows on top don't matter
 OUT=${OUT:-examples/out/castle_show.mp4}
 mkdir -p examples/out
 
@@ -19,7 +18,7 @@ restore() {
 }
 trap restore EXIT
 
-ffmpeg -loglevel error -y -thread_queue_size 1024 -f x11grab -draw_mouse 0 -framerate 30 -video_size ${WIDTH}x${HEIGHT} -i :0.0+${X},${Y} \
+ffmpeg -loglevel error -y -thread_queue_size 1024 -f x11grab -window_id "$W" -draw_mouse 0 -framerate 30 -i :0.0 \
        -thread_queue_size 1024 -f pulse -i sandcastle_rec.monitor \
        -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k "$OUT" < /dev/null &
 FF=$!
