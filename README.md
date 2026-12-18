@@ -10,10 +10,6 @@ Let Claude (or any MCP client) play [Sandcastle](https://store.steampowered.com/
 
 *Built, flooded and signed by `examples/castle_show.py`, using only the player's tools.*
 
-![The same beach after one last ten-second wave](docs/after-the-wave.jpg)
-
-*Then one last ten-second wave: the castle has become a dune, five flags still stand, and the signature is almost gone.*
-
 It has two parts:
 
 - **Sandcastle Bridge** (`plugin/`): a BepInEx 6 plugin that runs inside the game and serves a small HTTP API on `127.0.0.1:7777`.
